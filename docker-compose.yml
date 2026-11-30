@@ -1,0 +1,177 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kasa-postgres
+    environment:
+      POSTGRES_USER: kasa
+      POSTGRES_PASSWORD: kasa
+      POSTGRES_DB: kasa
+    ports:
+      - "5432:5432"
+    volumes:
+      - kasa-pg:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/00-schemas.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kasa -d kasa"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: kasa-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - kasa-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Upstash-compatible REST facade so the Go services can talk HTTP to Redis locally.
+  redis-rest:
+    image: hiett/serverless-redis-http:latest
+    container_name: kasa-redis-rest
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: local-token
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports:
+      - "8079:80"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: kasa-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: kasa
+      RABBITMQ_DEFAULT_PASS: kasa
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - kasa-rabbit:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  pos-service:
+    build: ./services/pos-service
+    container_name: kasa-pos
+    environment:
+      PORT: "8081"
+      DATABASE_URL: postgres://kasa:kasa@postgres:5432/kasa?sslmode=disable
+      REDIS_REST_URL: http://redis-rest:80
+      REDIS_REST_TOKEN: local-token
+      BROKER_MODE: local
+      AMQP_URL: amqp://kasa:kasa@rabbitmq:5672/
+      JWT_SECRET: dev-only-change-me-kasa-jwt-secret-0001
+      INTERNAL_SECRET: dev-only-change-me-kasa-internal-0001
+      CORS_ORIGINS: http://localhost:3000
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      LEDGER_SERVICE_URL: http://ledger-service:8083
+      REPORTING_SERVICE_URL: http://reporting-service:8084
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  inventory-service:
+    build: ./services/inventory-service
+    container_name: kasa-inventory
+    environment:
+      PORT: "8082"
+      DATABASE_URL: postgres://kasa:kasa@postgres:5432/kasa?sslmode=disable
+      REDIS_REST_URL: http://redis-rest:80
+      REDIS_REST_TOKEN: local-token
+      BROKER_MODE: local
+      AMQP_URL: amqp://kasa:kasa@rabbitmq:5672/
+      JWT_SECRET: dev-only-change-me-kasa-jwt-secret-0001
+      INTERNAL_SECRET: dev-only-change-me-kasa-internal-0001
+      CORS_ORIGINS: http://localhost:3000
+      POS_SERVICE_URL: http://pos-service:8081
+      REPORTING_SERVICE_URL: http://reporting-service:8084
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ledger-service:
+    build: ./services/ledger-service
+    container_name: kasa-ledger
+    environment:
+      PORT: "8083"
+      DATABASE_URL: postgres://kasa:kasa@postgres:5432/kasa?sslmode=disable
+      REDIS_REST_URL: http://redis-rest:80
+      REDIS_REST_TOKEN: local-token
+      BROKER_MODE: local
+      AMQP_URL: amqp://kasa:kasa@rabbitmq:5672/
+      JWT_SECRET: dev-only-change-me-kasa-jwt-secret-0001
+      INTERNAL_SECRET: dev-only-change-me-kasa-internal-0001
+      CORS_ORIGINS: http://localhost:3000
+      REPORTING_SERVICE_URL: http://reporting-service:8084
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  reporting-service:
+    build: ./services/reporting-service
+    container_name: kasa-reporting
+    environment:
+      PORT: "8084"
+      DATABASE_URL: postgres://kasa:kasa@postgres:5432/kasa?sslmode=disable
+      REDIS_REST_URL: http://redis-rest:80
+      REDIS_REST_TOKEN: local-token
+      BROKER_MODE: local
+      AMQP_URL: amqp://kasa:kasa@rabbitmq:5672/
+      JWT_SECRET: dev-only-change-me-kasa-jwt-secret-0001
+      INTERNAL_SECRET: dev-only-change-me-kasa-internal-0001
+      CORS_ORIGINS: http://localhost:3000
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      LEDGER_SERVICE_URL: http://ledger-service:8083
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  web:
+    build: ./apps/web
+    container_name: kasa-web
+    environment:
+      NEXT_PUBLIC_POS_URL: http://localhost:8081
+      NEXT_PUBLIC_INVENTORY_URL: http://localhost:8082
+      NEXT_PUBLIC_LEDGER_URL: http://localhost:8083
+      NEXT_PUBLIC_REPORTING_URL: http://localhost:8084
+      NEXT_PUBLIC_DEFAULT_OUTLET_ID: outlet-main-01
+    ports:
+      - "3000:3000"
+    depends_on:
+      - pos-service
+      - inventory-service
+      - ledger-service
+      - reporting-service
+
+volumes:
+  kasa-pg:
+  kasa-redis:
+  kasa-rabbit:
