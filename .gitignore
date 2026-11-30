@@ -1,0 +1,27 @@
+# environment and secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# node / next
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# go
+bin/
+*.test
+*.out
+coverage/
+vendor/
+
+# tooling
+.vercel
+.DS_Store
+*.log
+tmp/
+dist/
