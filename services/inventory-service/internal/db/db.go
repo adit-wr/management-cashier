@@ -18,7 +18,7 @@ import (
 var migrationFS embed.FS
 
 // Connect opens a serverless-safe pool: small ceiling, zero idle minimum and
-// simple protocol (required by Neon PgBouncer in transaction mode).
+// simple protocol (safe for Supabase and PgBouncer pooled connections).
 func Connect(ctx context.Context, databaseURL, schema string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {

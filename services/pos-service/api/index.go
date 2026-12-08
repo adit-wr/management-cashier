@@ -15,27 +15,27 @@ import (
 )
 
 var (
-	once    sync.Once
-	routes  http.Handler
-	bootErr error
+	bootMu sync.Mutex
+	routes http.Handler
 )
 
 func Handler(w http.ResponseWriter, r *http.Request) {
-	once.Do(func() {
+	bootMu.Lock()
+	if routes == nil {
 		log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 		cfg := config.Load()
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		defer cancel()
 		application, err := apppkg.New(ctx, cfg, log)
+		cancel()
 		if err != nil {
-			bootErr = err
+			log.Error("boot_failed", "error", err)
+			bootMu.Unlock()
+			http.Error(w, `{"error":"service unavailable"}`, http.StatusServiceUnavailable)
 			return
 		}
 		routes = application.Service.Routes()
-	})
-	if bootErr != nil {
-		http.Error(w, `{"error":"service unavailable"}`, http.StatusServiceUnavailable)
-		return
 	}
-	routes.ServeHTTP(w, r)
+	handler := routes
+	bootMu.Unlock()
+	handler.ServeHTTP(w, r)
 }

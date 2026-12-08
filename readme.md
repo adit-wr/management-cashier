@@ -1,6 +1,6 @@
 # Kasa
 
-Kasa is a multi-outlet cloud point-of-sale system with bill-of-materials inventory and double-entry accounting. It is built as four independent Go services and one Next.js PWA, designed to run on Vercel's free tier with Neon Postgres and Upstash QStash/Redis, and to run entirely offline with Docker Compose.
+Kasa is a multi-outlet cloud point-of-sale system with bill-of-materials inventory and double-entry accounting. It is built as four independent Go services and one Next.js PWA, designed to run on Vercel's free tier with Supabase Postgres and Upstash QStash/Redis, and to run entirely offline with Docker Compose.
 
 The core promise: every sale is a single transaction that moves stock, posts a balanced journal, and updates reporting projections — with idempotency, an outbox, per-consumer traces, and replay built in.
 
@@ -22,7 +22,7 @@ flowchart LR
     end
 
     subgraph Data
-        PG[("Neon Postgres<br/>pos · inventory · ledger · reporting")]
+        PG[("Supabase Postgres<br/>pos · inventory · ledger · reporting")]
         REDIS[("Upstash Redis<br/>idempotency · chaos flags")]
     end
 
@@ -172,7 +172,7 @@ npm run build
 
 | Variable | Used by | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | all Go services | Postgres connection string. Use the Neon `-pooler` host in production. |
+| `DATABASE_URL` | all Go services | Postgres connection string. Use Supabase **Session Pooler** (IPv4, port 5432, `pooler.supabase.com`, `sslmode=require`) in production. |
 | `REDIS_REST_URL` / `REDIS_REST_TOKEN` | all Go services | Upstash Redis REST, or `serverless-redis-http` locally. Empty URL falls back to an in-process TTL map. |
 | `BROKER_MODE` | pos | `qstash` on Vercel, `local` for RabbitMQ/HTTP fan-out. |
 | `QSTASH_URL_GROUP` / `QSTASH_TOKEN` | pos | QStash URL group and publish token. |
@@ -336,12 +336,15 @@ The script ramps to 25 VUs, mixes cash and QRIS sales, uses fresh `client_tx_id`
 
 ---
 
-## Deployment: Vercel + Neon + Upstash
+## Deployment: Vercel + Supabase + Upstash
 
-### 1. Neon
+### 1. Supabase
 
-1. Create a Neon project and a database named `kasa`.
-2. Copy the **pooled** connection string (host contains `-pooler`).
+1. Create a Supabase project.
+2. Copy the **Session Pooler** connection string (IPv4, port `5432`, host `*.pooler.supabase.com`), not the Transaction Pooler (`6543`) URI. Append `sslmode=require` if it is not already present.
+
+   Use Session Pooler because Kasa relies on per-schema `search_path`, unqualified tables, session advisory locks, and embedded per-schema migrations. Transaction Pooler requires rewriting those pieces to schema-qualified SQL or `SET LOCAL search_path` inside every transaction.
+
 3. Run the schema bootstrap once against the database:
 
    ```bash
@@ -349,6 +352,8 @@ The script ramps to 25 VUs, mixes cash and QRIS sales, uses fresh `client_tx_id`
    ```
 
    Each service then applies its own embedded migrations on first boot, inside its own schema, guarded by a Postgres advisory lock.
+
+   Supabase Free projects start with a `postgres` database; Kasa creates `pos`, `inventory`, `ledger`, and `reporting` schemas inside it. Four services × `MaxConns=4` is safe on Free if the project's pooler size is at least 16; lower `MaxConns` if Supabase reports pooler saturation.
 
 ### 2. Upstash Redis
 
@@ -423,7 +428,7 @@ Tokens are stateless HS256 and expire after 12 hours. They are demo credentials,
 - **Demo auth.** The token endpoint issues any role on request. Replace it with an identity provider before handling real money.
 - **Single-currency, single-tax-rate.** The model assumes IDR and an explicit tax amount per sale.
 - **No offline queue yet.** The PWA is installable and the API exposes a batch sync endpoint, but the browser does not yet persist unsent sales in IndexedDB.
-- **No multi-region.** Neon and Upstash are regional; the services are stateless and can be redeployed, but there is no active-active write model.
+- **No multi-region.** Supabase and Upstash are regional; the services are stateless and can be redeployed, but there is no active-active write model.
 - **Migrations run at boot.** Fine for this scale; a larger deployment should run them as a separate release step.
 
 ---
