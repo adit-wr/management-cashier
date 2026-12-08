@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/lib/auth";
+import { QueryProvider } from "@/components/providers";
 import { Shell } from "@/components/shell";
 import { ToastProvider } from "@/components/ui";
 import "./globals.css";
@@ -32,11 +33,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body className="font-sans text-[13px] antialiased">
-        <AuthProvider>
-          <ToastProvider>
-            <Shell>{children}</Shell>
-          </ToastProvider>
-        </AuthProvider>
+        <QueryProvider>
+          <AuthProvider>
+            <ToastProvider>
+              <Shell>{children}</Shell>
+            </ToastProvider>
+          </AuthProvider>
+        </QueryProvider>
       </body>
     </html>
   );

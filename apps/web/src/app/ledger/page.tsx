@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { apiFetch, query } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -10,7 +11,6 @@ import {
   formatPercentFromBPS,
   todayISO,
 } from "@/lib/format";
-import { useApi } from "@/lib/use-api";
 import type {
   Account,
   BalanceSheet,
@@ -55,27 +55,29 @@ export default function LedgerPage() {
   const [from, setFrom] = useState(firstOfMonthISO());
   const [to, setTo] = useState(todayISO());
 
-  const accounts = useApi<{ accounts: Account[] }>(
-    (signal) => apiFetch("ledger", "/api/v1/accounts", { signal }),
-    [],
-  );
-  const journals = useApi<{ journals: Journal[] }>(
-    (signal) => apiFetch("ledger", "/api/v1/journals?limit=50", { signal }),
-    [],
-  );
-  const trial = useApi<TrialBalance>(
-    (signal) => apiFetch("ledger", `/api/v1/trial-balance${query({ as_of: asOf })}`, { signal }),
-    [asOf],
-  );
-  const income = useApi<IncomeStatement>(
-    (signal) =>
+  const accounts = useQuery<{ accounts: Account[] }>({
+    queryKey: ["ledger", "accounts"],
+    queryFn: ({ signal }) => apiFetch("ledger", "/api/v1/accounts", { signal }),
+  });
+  const journals = useQuery<{ journals: Journal[] }>({
+    queryKey: ["ledger", "journals", { limit: 50 }],
+    queryFn: ({ signal }) => apiFetch("ledger", "/api/v1/journals?limit=50", { signal }),
+  });
+  const trial = useQuery<TrialBalance>({
+    queryKey: ["ledger", "trial-balance", asOf],
+    queryFn: ({ signal }) =>
+      apiFetch("ledger", `/api/v1/trial-balance${query({ as_of: asOf })}`, { signal }),
+  });
+  const income = useQuery<IncomeStatement>({
+    queryKey: ["ledger", "income-statement", from, to],
+    queryFn: ({ signal }) =>
       apiFetch("ledger", `/api/v1/income-statement${query({ from, to })}`, { signal }),
-    [from, to],
-  );
-  const balance = useApi<BalanceSheet>(
-    (signal) => apiFetch("ledger", `/api/v1/balance-sheet${query({ as_of: asOf })}`, { signal }),
-    [asOf],
-  );
+  });
+  const balance = useQuery<BalanceSheet>({
+    queryKey: ["ledger", "balance-sheet", asOf],
+    queryFn: ({ signal }) =>
+      apiFetch("ledger", `/api/v1/balance-sheet${query({ as_of: asOf })}`, { signal }),
+  });
 
   const accountMap = useMemo(() => {
     const map = new Map<string, Account>();
@@ -100,10 +102,10 @@ export default function LedgerPage() {
   const draftBalanced = draftDebit === draftCredit && draftDebit > 0;
 
   function reloadAll() {
-    journals.reload();
-    trial.reload();
-    income.reload();
-    balance.reload();
+    void journals.refetch();
+    void trial.refetch();
+    void income.refetch();
+    void balance.refetch();
   }
 
   async function postJournal() {
@@ -187,11 +189,11 @@ export default function LedgerPage() {
             description="Append-only double-entry entries. Reversals reference the original entry."
             actions={<Badge tone="neutral">{journals.data?.journals.length ?? 0} entries</Badge>}
           />
-          {journals.loading ? (
+          {journals.isPending ? (
             <Spinner label="Loading journals" />
           ) : journals.error ? (
             <div className="p-4">
-              <Notice tone="err">{journals.error}</Notice>
+              <Notice tone="err">{journals.error.message}</Notice>
             </div>
           ) : (journals.data?.journals.length ?? 0) === 0 ? (
             <EmptyState icon="book" title="No journals yet" description="Complete a sale to auto-post revenue and COGS." />
@@ -304,11 +306,11 @@ export default function LedgerPage() {
               </div>
             }
           />
-          {trial.loading ? (
+          {trial.isPending ? (
             <Spinner label="Building trial balance" />
           ) : trial.error ? (
             <div className="p-4">
-              <Notice tone="err">{trial.error}</Notice>
+              <Notice tone="err">{trial.error.message}</Notice>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -394,10 +396,10 @@ export default function LedgerPage() {
             </div>
           </Card>
 
-          {income.loading ? (
+          {income.isPending ? (
             <Spinner label="Building income statement" />
           ) : income.error ? (
-            <Notice tone="err">{income.error}</Notice>
+            <Notice tone="err">{income.error.message}</Notice>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               <Card>
@@ -487,10 +489,10 @@ export default function LedgerPage() {
             </div>
           </Card>
 
-          {balance.loading ? (
+          {balance.isPending ? (
             <Spinner label="Building balance sheet" />
           ) : balance.error ? (
-            <Notice tone="err">{balance.error}</Notice>
+            <Notice tone="err">{balance.error.message}</Notice>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               <Card>

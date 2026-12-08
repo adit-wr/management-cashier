@@ -1,10 +1,10 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatIDR, formatNumber, formatQty } from "@/lib/format";
-import { useApi } from "@/lib/use-api";
 import type {
   Ingredient,
   MenuItem,
@@ -67,22 +67,22 @@ export default function InventoryPage() {
   const toast = useToast();
   const canEdit = session?.role === "OWNER" || session?.role === "INVENTORY";
 
-  const ingredients = useApi<{ ingredients: Ingredient[] }>(
-    (signal) => apiFetch("inventory", "/api/v1/ingredients", { signal }),
-    [],
-  );
-  const recipes = useApi<{ recipes: Recipe[] }>(
-    (signal) => apiFetch("inventory", "/api/v1/recipes", { signal }),
-    [],
-  );
-  const movements = useApi<{ movements: StockMovement[] }>(
-    (signal) => apiFetch("inventory", "/api/v1/stock-movements?limit=120", { signal }),
-    [],
-  );
-  const menu = useApi<{ menu: MenuItem[] }>(
-    (signal) => apiFetch("pos", `/api/v1/menu?outlet_id=${outlet}`, { signal }),
-    [outlet],
-  );
+  const ingredients = useQuery<{ ingredients: Ingredient[] }>({
+    queryKey: ["inventory", "ingredients"],
+    queryFn: ({ signal }) => apiFetch("inventory", "/api/v1/ingredients", { signal }),
+  });
+  const recipes = useQuery<{ recipes: Recipe[] }>({
+    queryKey: ["inventory", "recipes"],
+    queryFn: ({ signal }) => apiFetch("inventory", "/api/v1/recipes", { signal }),
+  });
+  const movements = useQuery<{ movements: StockMovement[] }>({
+    queryKey: ["inventory", "movements", { limit: 120 }],
+    queryFn: ({ signal }) => apiFetch("inventory", "/api/v1/stock-movements?limit=120", { signal }),
+  });
+  const menu = useQuery<{ menu: MenuItem[] }>({
+    queryKey: ["inventory", "menu", outlet],
+    queryFn: ({ signal }) => apiFetch("pos", `/api/v1/menu?outlet_id=${outlet}`, { signal }),
+  });
 
   const [tab, setTab] = useState<Tab>("ingredients");
   const [error, setError] = useState<string | null>(null);
@@ -137,9 +137,7 @@ export default function InventoryPage() {
   }
 
   async function reloadAll() {
-    ingredients.reload();
-    recipes.reload();
-    movements.reload();
+    await Promise.all([ingredients.refetch(), recipes.refetch(), movements.refetch()]);
   }
 
   async function submitRestock() {
@@ -324,11 +322,11 @@ export default function InventoryPage() {
             title="Ingredient stock"
             description="Quantities are integer base units. Values use weighted average cost."
           />
-          {ingredients.loading ? (
+          {ingredients.isPending ? (
             <Spinner label="Loading ingredients" />
           ) : ingredients.error ? (
             <div className="p-4">
-              <Notice tone="err">{ingredients.error}</Notice>
+              <Notice tone="err">{ingredients.error.message}</Notice>
             </div>
           ) : ingredientList.length === 0 ? (
             <EmptyState icon="package" title="No ingredients" />
@@ -431,11 +429,11 @@ export default function InventoryPage() {
             title="Bill of materials"
             description="Each menu is costed from its ingredients at weighted average cost."
           />
-          {recipes.loading ? (
+          {recipes.isPending ? (
             <Spinner label="Loading recipes" />
           ) : recipes.error ? (
             <div className="p-4">
-              <Notice tone="err">{recipes.error}</Notice>
+              <Notice tone="err">{recipes.error.message}</Notice>
             </div>
           ) : recipeList.length === 0 ? (
             <EmptyState icon="scale" title="No recipes" />
@@ -502,16 +500,16 @@ export default function InventoryPage() {
             title="Stock movements"
             description="Append-only ledger of every stock change, newest first."
             actions={
-              <Button size="sm" variant="ghost" icon="refresh" onClick={movements.reload}>
+              <Button size="sm" variant="ghost" icon="refresh" onClick={() => void movements.refetch()}>
                 Refresh
               </Button>
             }
           />
-          {movements.loading ? (
+          {movements.isPending ? (
             <Spinner label="Loading movements" />
           ) : movements.error ? (
             <div className="p-4">
-              <Notice tone="err">{movements.error}</Notice>
+              <Notice tone="err">{movements.error.message}</Notice>
             </div>
           ) : (movements.data?.movements.length ?? 0) === 0 ? (
             <EmptyState icon="inventory" title="No movements" />

@@ -26,7 +26,8 @@
   }
 
   :focus-visible {
-    outline: none;
+    outline: 2px solid #0a0a0a;
+    outline-offset: 1px;
   }
 
   input[type="number"]::-webkit-outer-spin-button,
@@ -64,11 +65,41 @@
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum";
   }
+}
 
-  .hairline-grid {
-    background-image:
-      linear-gradient(to right, #f0f0f0 1px, transparent 1px),
-      linear-gradient(to bottom, #f0f0f0 1px, transparent 1px);
-    background-size: 24px 24px;
+@media (max-width: 768px) {
+  button,
+  [role="switch"],
+  a[href] {
+    min-height: 44px;
+  }
+
+  button,
+  [role="switch"] {
+    min-width: 44px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    min-height: 44px;
+    font-size: 16px !important;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

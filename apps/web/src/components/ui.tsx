@@ -213,8 +213,8 @@ export function Button({
   const base =
     "inline-flex items-center justify-center gap-1.5 rounded-md border font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink focus-visible:ring-offset-1";
   const sizes = {
-    sm: "h-7 px-2.5 text-[12px]",
-    md: "h-8 px-3 text-[13px]",
+    sm: "h-11 px-2.5 text-[12px] md:h-7",
+    md: "h-11 px-3 text-[13px] md:h-8",
   };
   const variants: Record<ButtonVariant, string> = {
     primary: "border-ink bg-ink text-white hover:bg-black",
@@ -238,7 +238,7 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className={cx("rounded-md border border-hairline bg-white", className)}>
+    <section className={cx("min-w-0 rounded-md border border-hairline bg-white", className)}>
       {children}
     </section>
   );
@@ -364,7 +364,7 @@ export function Field({
 }
 
 const controlClass =
-  "h-8 w-full rounded-md border border-hairlineStrong bg-white px-2.5 text-[13px] text-ink placeholder:text-muted/70 transition-colors focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink disabled:bg-surface disabled:text-muted";
+  "h-8 w-full rounded-md border border-hairlineStrong bg-white px-2.5 text-[13px] text-ink placeholder:text-muted transition-colors focus:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink disabled:bg-surface disabled:text-muted";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cx(controlClass, className)} {...props} />;

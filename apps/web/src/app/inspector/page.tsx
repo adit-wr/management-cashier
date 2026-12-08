@@ -1,10 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Fragment, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, relativeTime } from "@/lib/format";
-import { useApi } from "@/lib/use-api";
 import type { ChaosFlags, Trace } from "@/lib/types";
 import {
   Badge,
@@ -55,16 +55,19 @@ export default function InspectorPage() {
   const canChaos = session?.role === "OWNER";
   const canReplay = session?.role === "OWNER" || session?.role === "FINANCE";
 
-  const chaos = useApi<{ chaos: ChaosFlags }>(
-    (signal) => apiFetch("reporting", "/api/v1/chaos", { signal }),
-    [],
-  );
-  const traces = useApi<{ traces: Trace[] }>(
-    (signal) => apiFetch("reporting", "/api/v1/inspector/traces?limit=120", { signal }),
-    [],
-  );
-
   const [auto, setAuto] = useState(true);
+
+  const chaos = useQuery<{ chaos: ChaosFlags }>({
+    queryKey: ["reporting", "chaos"],
+    queryFn: ({ signal }) => apiFetch("reporting", "/api/v1/chaos", { signal }),
+  });
+  const traces = useQuery<{ traces: Trace[] }>({
+    queryKey: ["reporting", "traces", { limit: 120 }],
+    queryFn: ({ signal }) =>
+      apiFetch("reporting", "/api/v1/inspector/traces?limit=120", { signal }),
+    refetchInterval: auto ? 5000 : false,
+  });
+
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [traceFilter, setTraceFilter] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -72,13 +75,6 @@ export default function InspectorPage() {
   const [replayResults, setReplayResults] = useState<ReplayResult[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const reloadTraces = traces.reload;
-  useEffect(() => {
-    if (!auto) return;
-    const interval = window.setInterval(() => reloadTraces(), 5000);
-    return () => window.clearInterval(interval);
-  }, [auto, reloadTraces]);
 
   const filtered = useMemo(() => {
     const needle = traceFilter.trim().toLowerCase();
@@ -102,7 +98,7 @@ export default function InspectorPage() {
         body: { service, down },
       });
       toast.push(`${SERVICE_LABELS[service] ?? service} ${down ? "failing" : "recovered"}`, down ? "err" : "ok");
-      chaos.reload();
+      void chaos.refetch();
     } catch (toggleError) {
       setError(toggleError instanceof Error ? toggleError.message : "Cannot toggle chaos switch");
     } finally {
@@ -123,7 +119,7 @@ export default function InspectorPage() {
       );
       setReplayResults(response.results);
       toast.push("Replay dispatched to all consumers");
-      traces.reload();
+      void traces.refetch();
     } catch (replayError) {
       setError(replayError instanceof Error ? replayError.message : "Replay failed");
     } finally {
@@ -159,19 +155,23 @@ export default function InspectorPage() {
                   role="switch"
                   aria-checked={down}
                   aria-label={`Toggle failure for ${service}`}
-                  disabled={!canChaos || busy || chaos.loading}
+                  disabled={!canChaos || busy || chaos.isPending}
                   onClick={() => void toggleChaos(service, !down)}
-                  className={cx(
-                    "relative h-5 w-9 rounded-full border transition-colors disabled:opacity-40",
-                    down ? "border-err bg-err" : "border-hairlineStrong bg-surface2",
-                  )}
+                  className="flex h-11 w-11 items-center justify-center disabled:opacity-40"
                 >
                   <span
                     className={cx(
-                      "absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition-transform",
-                      down ? "translate-x-[18px]" : "translate-x-0.5",
+                      "relative h-5 w-9 rounded-full border transition-colors",
+                      down ? "border-err bg-err" : "border-hairlineStrong bg-surface2",
                     )}
-                  />
+                  >
+                    <span
+                      className={cx(
+                        "absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition-transform",
+                        down ? "translate-x-[18px]" : "translate-x-0.5",
+                      )}
+                    />
+                  </span>
                 </button>
               </div>
             );
@@ -201,7 +201,7 @@ export default function InspectorPage() {
                 />
                 Auto
               </label>
-              <Button size="sm" variant="ghost" icon="refresh" onClick={traces.reload}>
+              <Button size="sm" variant="ghost" icon="refresh" onClick={() => void traces.refetch()}>
                 Refresh
               </Button>
             </div>
@@ -242,11 +242,11 @@ export default function InspectorPage() {
           </span>
         </div>
 
-        {traces.loading ? (
+        {traces.isPending ? (
           <Spinner label="Loading traces" />
         ) : traces.error ? (
           <div className="p-4">
-            <Notice tone="err">{traces.error}</Notice>
+            <Notice tone="err">{traces.error.message}</Notice>
           </div>
         ) : filtered.length === 0 ? (
           <EmptyState

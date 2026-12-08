@@ -1,10 +1,10 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, newClientTxID, query } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatIDR, formatTime } from "@/lib/format";
-import { useApi } from "@/lib/use-api";
 import type { MenuItem, Shift, Transaction } from "@/lib/types";
 import {
   Badge,
@@ -42,23 +42,21 @@ export default function PosPage() {
   const { session, outlet } = useAuth();
   const toast = useToast();
 
-  const menu = useApi<{ outlet_id: string; menu: MenuItem[] }>(
-    (signal) => apiFetch("pos", `/api/v1/menu${query({ outlet_id: outlet })}`, { signal }),
-    [outlet],
-  );
-  const shift = useApi<{ shift: Shift | null; outlet_id: string }>(
-    (signal) => apiFetch("pos", `/api/v1/shifts/current${query({ outlet_id: outlet })}`, { signal }),
-    [outlet],
-  );
-  const recent = useApi<{ transactions: Transaction[] }>(
-    (signal) =>
-      apiFetch(
-        "pos",
-        `/api/v1/transactions${query({ outlet_id: outlet, limit: 10 })}`,
-        { signal },
-      ),
-    [outlet],
-  );
+  const menu = useQuery<{ outlet_id: string; menu: MenuItem[] }>({
+    queryKey: ["pos", "menu", outlet],
+    queryFn: ({ signal }) =>
+      apiFetch("pos", `/api/v1/menu${query({ outlet_id: outlet })}`, { signal }),
+  });
+  const shift = useQuery<{ shift: Shift | null; outlet_id: string }>({
+    queryKey: ["pos", "shift", outlet],
+    queryFn: ({ signal }) =>
+      apiFetch("pos", `/api/v1/shifts/current${query({ outlet_id: outlet })}`, { signal }),
+  });
+  const recent = useQuery<{ transactions: Transaction[] }>({
+    queryKey: ["pos", "transactions", outlet, { limit: 10 }],
+    queryFn: ({ signal }) =>
+      apiFetch("pos", `/api/v1/transactions${query({ outlet_id: outlet, limit: 10 })}`, { signal }),
+  });
 
   const [cart, setCart] = useState<Record<string, CartEntry>>({});
   const [search, setSearch] = useState("");
@@ -174,8 +172,8 @@ export default function PosPage() {
       });
       setReceipt({ transaction: response.transaction, idempotent: response.idempotent });
       clearCart();
-      shift.reload();
-      recent.reload();
+      void shift.refetch();
+      void recent.refetch();
       toast.push(`Sale ${response.transaction.receipt_number} recorded`);
     } catch (checkoutError) {
       setError(checkoutError instanceof Error ? checkoutError.message : "Checkout failed");
@@ -214,8 +212,8 @@ export default function PosPage() {
       }
       setShiftModal(null);
       setShiftNote("");
-      shift.reload();
-      recent.reload();
+      void shift.refetch();
+      void recent.refetch();
     } catch (shiftError) {
       setError(shiftError instanceof Error ? shiftError.message : "Shift action failed");
     } finally {
@@ -235,8 +233,8 @@ export default function PosPage() {
       toast.push(`Receipt ${voidTarget.receipt_number} voided`);
       setVoidTarget(null);
       setVoidReason("");
-      recent.reload();
-      shift.reload();
+      void recent.refetch();
+      void shift.refetch();
     } catch (voidError) {
       setError(voidError instanceof Error ? voidError.message : "Void failed");
     } finally {
@@ -309,10 +307,10 @@ export default function PosPage() {
           </span>
         </div>
 
-        {menu.loading ? (
+        {menu.isPending ? (
           <Spinner label="Loading menu" />
         ) : menu.error ? (
-          <Notice tone="err">{menu.error}</Notice>
+          <Notice tone="err">{menu.error.message}</Notice>
         ) : visibleItems.length === 0 ? (
           <EmptyState
             icon="pos"
@@ -347,7 +345,7 @@ export default function PosPage() {
                     {formatIDR(item.price)}
                   </p>
                   {inCart > 0 ? (
-                    <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1 font-mono text-[10px] font-medium text-white">
+                    <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded bg-ink px-1 font-mono text-[10px] font-medium text-white">
                       {inCart}
                     </span>
                   ) : null}
@@ -362,16 +360,16 @@ export default function PosPage() {
             title="Recent receipts"
             description={`Latest sales at the selected outlet. ${canVoid ? "Void posts a reversing journal." : "Void requires owner or finance."}`}
             actions={
-              <Button size="sm" variant="ghost" icon="refresh" onClick={recent.reload}>
+              <Button size="sm" variant="ghost" icon="refresh" onClick={() => void recent.refetch()}>
                 Refresh
               </Button>
             }
           />
-          {recent.loading ? (
+          {recent.isPending ? (
             <Spinner label="Loading receipts" />
           ) : recent.error ? (
             <div className="p-4">
-              <Notice tone="err">{recent.error}</Notice>
+              <Notice tone="err">{recent.error.message}</Notice>
             </div>
           ) : (recent.data?.transactions.length ?? 0) === 0 ? (
             <EmptyState icon="receipt" title="No receipts yet" description="Complete a sale to see it here." />

@@ -1,9 +1,9 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { apiFetch, query } from "@/lib/api";
 import { formatCompact, formatIDR, formatNumber, formatPercentFromBPS } from "@/lib/format";
-import { useApi } from "@/lib/use-api";
 import type { DailyRow, MenuMargin, ReportSummary } from "@/lib/types";
 import {
   Badge,
@@ -22,18 +22,20 @@ const RANGES = [7, 14, 30];
 export default function ReportsPage() {
   const [days, setDays] = useState(14);
 
-  const summary = useApi<ReportSummary>(
-    (signal) => apiFetch("reporting", `/api/v1/reports/summary${query({ days })}`, { signal }),
-    [days],
-  );
-  const daily = useApi<{ days: number; rows: DailyRow[] }>(
-    (signal) => apiFetch("reporting", `/api/v1/reports/daily${query({ days })}`, { signal }),
-    [days],
-  );
-  const margins = useApi<{ menus: MenuMargin[] }>(
-    (signal) => apiFetch("reporting", "/api/v1/reports/menu-margins", { signal }),
-    [],
-  );
+  const summary = useQuery<ReportSummary>({
+    queryKey: ["reporting", "summary", days],
+    queryFn: ({ signal }) =>
+      apiFetch("reporting", `/api/v1/reports/summary${query({ days })}`, { signal }),
+  });
+  const daily = useQuery<{ days: number; rows: DailyRow[] }>({
+    queryKey: ["reporting", "daily", days],
+    queryFn: ({ signal }) =>
+      apiFetch("reporting", `/api/v1/reports/daily${query({ days })}`, { signal }),
+  });
+  const margins = useQuery<{ menus: MenuMargin[] }>({
+    queryKey: ["reporting", "menu-margins"],
+    queryFn: ({ signal }) => apiFetch("reporting", "/api/v1/reports/menu-margins", { signal }),
+  });
 
   const rows = useMemo(() => daily.data?.rows ?? [], [daily.data]);
   const maxRevenue = useMemo(
@@ -65,16 +67,16 @@ export default function ReportsPage() {
           variant="ghost"
           icon="refresh"
           onClick={() => {
-            summary.reload();
-            daily.reload();
-            margins.reload();
+            void summary.refetch();
+            void daily.refetch();
+            void margins.refetch();
           }}
         >
           Refresh
         </Button>
       </div>
 
-      {summary.error ? <Notice tone="err">{summary.error}</Notice> : null}
+      {summary.error ? <Notice tone="err">{summary.error.message}</Notice> : null}
 
       <Card>
         <div className="grid grid-cols-2 divide-hairline sm:grid-cols-5 sm:divide-x">
@@ -100,11 +102,11 @@ export default function ReportsPage() {
           description="Projected from transaction events by the reporting consumer."
           actions={<Badge tone="neutral">IDR</Badge>}
         />
-        {daily.loading ? (
+        {daily.isPending ? (
           <Spinner label="Loading daily series" />
         ) : daily.error ? (
           <div className="p-4">
-            <Notice tone="err">{daily.error}</Notice>
+            <Notice tone="err">{daily.error.message}</Notice>
           </div>
         ) : rows.length === 0 ? (
           <EmptyState icon="reports" title="No sales in this range" />
@@ -131,7 +133,7 @@ export default function ReportsPage() {
                       title={`${row.date}\nNet ${formatIDR(row.net_revenue)}\nGross ${formatIDR(row.gross_revenue)}\nCOGS ${formatIDR(row.total_cogs)}\n${row.tx_count} transactions`}
                     >
                       <div
-                        className="w-full rounded-t-sm bg-ink transition-colors group-hover:bg-ink/70"
+                        className="w-full rounded-t bg-ink transition-colors group-hover:bg-ink/70"
                         style={{ height: `${height}%` }}
                       />
                     </div>
@@ -151,12 +153,12 @@ export default function ReportsPage() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader title="Daily detail" description="Revenue, cost of goods, and profit per day." />
-          {daily.loading ? (
+          {daily.isPending ? (
             <Spinner label="Loading" />
           ) : rows.length === 0 ? (
             <EmptyState icon="reports" title="No daily rows" />
           ) : (
-            <div className="max-h-[360px] overflow-y-auto">
+            <div className="max-h-[360px] overflow-x-auto overflow-y-auto">
               <table className="w-full text-left text-[12px]">
                 <thead className="sticky top-0 bg-white">
                   <tr className="border-b border-hairline text-[10px] uppercase tracking-[0.08em] text-muted">
@@ -200,16 +202,16 @@ export default function ReportsPage() {
             title="Menu margins"
             description="Projected quantity, revenue, and COGS per menu."
           />
-          {margins.loading ? (
+          {margins.isPending ? (
             <Spinner label="Loading menu margins" />
           ) : margins.error ? (
             <div className="p-4">
-              <Notice tone="err">{margins.error}</Notice>
+              <Notice tone="err">{margins.error.message}</Notice>
             </div>
           ) : (margins.data?.menus.length ?? 0) === 0 ? (
             <EmptyState icon="scale" title="No menu data" />
           ) : (
-            <div className="max-h-[360px] overflow-y-auto">
+            <div className="max-h-[360px] overflow-x-auto overflow-y-auto">
               <table className="w-full text-left text-[12px]">
                 <thead className="sticky top-0 bg-white">
                   <tr className="border-b border-hairline text-[10px] uppercase tracking-[0.08em] text-muted">
@@ -235,9 +237,9 @@ export default function ReportsPage() {
                       </td>
                       <td className="px-4 py-1.5">
                         <div className="flex items-center justify-end gap-2">
-                          <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface2">
+                          <span className="h-1.5 w-16 overflow-hidden rounded bg-surface2">
                             <span
-                              className="block h-full rounded-full bg-ink"
+                              className="block h-full rounded bg-ink"
                               style={{ width: `${Math.max(0, Math.min(100, menu.margin_bps / 100))}%` }}
                             />
                           </span>

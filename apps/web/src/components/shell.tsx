@@ -1,11 +1,11 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useApi } from "@/lib/use-api";
 import type { Outlet, Role } from "@/lib/types";
 import { Badge, Button, Icon, Notice, Select, cx, type IconName } from "./ui";
 
@@ -66,7 +66,7 @@ function NavLinks({ mobile = false }: { mobile?: boolean }) {
       {NAV.map((group) => (
         <div key={group.section} className={mobile ? "flex items-center gap-1" : "mt-5 first:mt-0"}>
           {!mobile ? (
-            <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted/80">
+            <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
               {group.section}
             </p>
           ) : null}
@@ -79,7 +79,7 @@ function NavLinks({ mobile = false }: { mobile?: boolean }) {
                   href={item.href}
                   className={cx(
                     "group flex items-center gap-2 rounded-md text-[13px] transition-colors",
-                    mobile ? "h-8 px-2.5" : "h-8 px-2",
+                    mobile ? "h-11 px-2.5" : "h-8 px-2",
                     active
                       ? "bg-surface2 font-medium text-ink"
                       : "text-muted hover:bg-surface hover:text-ink",
@@ -106,12 +106,13 @@ function NavLinks({ mobile = false }: { mobile?: boolean }) {
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const { ready, session, outlet, setOutlet, switchRole, switching, error } = useAuth();
-  const outlets = useApi<{ outlets: Outlet[] }>(
-    (signal) => apiFetch("pos", "/api/v1/outlets", { signal }),
-    [],
-    ready && Boolean(session),
-  );
+  const outlets = useQuery<{ outlets: Outlet[] }>({
+    queryKey: ["pos", "outlets"],
+    queryFn: ({ signal }) => apiFetch("pos", "/api/v1/outlets", { signal }),
+    enabled: ready && Boolean(session),
+  });
 
   const meta = TITLES[pathname] ?? { title: "Kasa", eyebrow: "Operations" };
   const initials = (session?.name ?? "Kasa")
@@ -158,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <p className="truncate text-[10px] uppercase tracking-[0.1em] text-muted">
               {meta.eyebrow}
             </p>
-            <h1 className="truncate text-[13px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+            <h1 className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
               {meta.title}
             </h1>
           </div>
@@ -188,7 +189,11 @@ export function Shell({ children }: { children: ReactNode }) {
               aria-label="Demo role"
               value={session?.role ?? "OWNER"}
               disabled={!session || switching}
-              onChange={(event) => void switchRole(event.target.value as Role)}
+              onChange={(event) => {
+                void switchRole(event.target.value as Role).then(() =>
+                  queryClient.invalidateQueries(),
+                );
+              }}
               className="h-7 w-[104px] text-[12px]"
             >
               {ROLES.map((role) => (
@@ -199,7 +204,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </Select>
 
             <div
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-hairlineStrong bg-surface font-mono text-[10px] font-medium text-ink"
+              className="flex h-7 w-7 items-center justify-center rounded border border-hairlineStrong bg-surface font-mono text-[10px] font-medium text-ink"
               title={session?.name ?? "Demo session"}
             >
               {initials}
