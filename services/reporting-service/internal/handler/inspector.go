@@ -129,6 +129,15 @@ func (s *Service) replay(w http.ResponseWriter, r *http.Request) {
 	err := s.pool.QueryRow(r.Context(), `SELECT event_id::text, event_type, payload
 		FROM event_traces WHERE trace_id = $1 ORDER BY created_at DESC LIMIT 1`, traceID).
 		Scan(&eventID, &eventType, &payload)
+	outletID := ""
+	if err == nil {
+		var envelope struct {
+			OutletID string `json:"outlet_id"`
+		}
+		if jsonErr := json.Unmarshal(payload, &envelope); jsonErr == nil {
+			outletID = envelope.OutletID
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "trace not found")
 		return
@@ -143,7 +152,7 @@ func (s *Service) replay(w http.ResponseWriter, r *http.Request) {
 		TraceID:    traceID,
 		EventType:  eventType,
 		OccurredAt: time.Now().UTC().Format(time.RFC3339),
-		OutletID:   "",
+		OutletID:   outletID,
 		Payload:    json.RawMessage(payload),
 	}
 	body, err := json.Marshal(evt)

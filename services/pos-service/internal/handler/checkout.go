@@ -82,6 +82,7 @@ type eventPayload struct {
 	TransactionID string      `json:"transaction_id"`
 	ClientTxID    string      `json:"client_tx_id"`
 	ReceiptNumber string      `json:"receipt_number"`
+	OutletID      string      `json:"outlet_id"`
 	PaymentMethod string      `json:"payment_method"`
 	Subtotal      int64       `json:"subtotal"`
 	Discount      int64       `json:"discount"`
@@ -193,6 +194,7 @@ func (s *Service) processCheckout(ctx context.Context, req CheckoutRequest, trac
 		TransactionID: txID,
 		ClientTxID:    req.ClientTxID,
 		ReceiptNumber: receipt,
+		OutletID:      req.OutletID,
 		PaymentMethod: req.PaymentMethod,
 		Subtotal:      subtotal,
 		Discount:      req.Discount,
@@ -585,6 +587,7 @@ func (s *Service) voidTransaction(w http.ResponseWriter, r *http.Request) {
 
 	payload := eventPayload{
 		TransactionID: t.ID, ClientTxID: t.ClientTxID, ReceiptNumber: t.ReceiptNumber,
+		OutletID:      t.OutletID,
 		PaymentMethod: t.PaymentMethod, Subtotal: t.Subtotal, Discount: t.Discount, Tax: t.Tax,
 		TotalAmount: t.TotalAmount, EstimatedCOGS: t.EstimatedCOGS,
 		VoidReason: body.Reason, VoidedAt: now.Format(time.RFC3339),

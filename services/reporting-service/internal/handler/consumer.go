@@ -130,7 +130,7 @@ func (s *Service) projectCompleted(ctx context.Context, evt broker.Event) error 
 
 	if _, err := tx.Exec(ctx, `INSERT INTO daily_sales_summary
 		(summary_date, outlet_id, tx_count, gross_revenue, net_revenue, total_cogs, gross_profit)
-		VALUES ($1,$2,1,$3,$4,$5,$4-$5)
+		VALUES ($1,$2,1,$3,$4,$5,($4::bigint - $5::bigint))
 		ON CONFLICT (summary_date, outlet_id) DO UPDATE SET
 			tx_count = daily_sales_summary.tx_count + 1,
 			gross_revenue = daily_sales_summary.gross_revenue + EXCLUDED.gross_revenue,
@@ -193,7 +193,7 @@ func (s *Service) projectVoided(ctx context.Context, evt broker.Event) error {
 			gross_revenue = gross_revenue - $3,
 			net_revenue = net_revenue - $4,
 			total_cogs = total_cogs - $5,
-			gross_profit = gross_profit - ($4 - $5),
+			gross_profit = gross_profit - ($4::bigint - $5::bigint),
 			updated_at = now()
 		WHERE summary_date = $1 AND outlet_id = $2`,
 		summaryDate.Format("2006-01-02"), outletID, p.Subtotal, netRevenue(*p), p.EstimatedCOGS); err != nil {
